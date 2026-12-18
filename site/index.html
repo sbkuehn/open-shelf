@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.openalex.org https://hn.algolia.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.openalex.org https://hn.algolia.com https://www.ebi.ac.uk https://doaj.org; base-uri 'none'; form-action 'none'">
 <title>Open Shelf: find the free version</title>
 <style>
 :root{--bg:#f5f6fa;--card:#fff;--ink:#14162b;--soft:#5a5f7a;--line:#d9dcea;--blue:#2500ff;--on:#fff;--ok:#0b6b45}
@@ -30,6 +30,8 @@ ul{margin:0;padding-left:1.2rem}
 li{margin:.45rem 0}
 #out{margin-top:1rem}
 footer{margin-top:2.5rem}
+summary{cursor:pointer}
+footer p{margin:.75rem 0 0}
 </style>
 </head>
 <body>
@@ -44,7 +46,19 @@ footer{margin-top:2.5rem}
 </form>
 
 <div id="out" aria-live="polite"></div>
-<footer class="soft">News headlines come from NPR, BBC News, The Guardian, PBS News, and Ars Technica. More articles come from links shared on Hacker News, a tech news community. Papers come from OpenAlex.</footer>
+<footer class="soft">
+  <details>
+    <summary>Where results come from</summary>
+    <p><strong>World:</strong> BBC News, The Guardian, Al Jazeera, DW, France 24, Euronews, Sky News, The Independent, RTE, ABC Australia, RNZ, CNA, Japan Today, Middle East Eye, Kyiv Independent, RFE/RL, Global News, UN News</p>
+    <p><strong>United States:</strong> NPR, PBS News, CBS News, ABC News, NBC News, Fox News, CNBC, Axios, The Hill, Roll Call, Washington Examiner, Reason, Mother Jones, Texas Tribune, CalMatters, Chalkbeat</p>
+    <p><strong>Investigations, health, climate, and analysis:</strong> ProPublica, The Conversation, The Marshall Project, The 19th, KFF Health News, Inside Climate News, Grist, Carbon Brief, Yale E360, Canary Media, Electrek, Mongabay, Undark, Global Voices, Rest of World, The New Humanitarian, Big Think</p>
+    <p><strong>Technology, cloud, and security:</strong> Ars Technica, The Register, TechCrunch, Engadget, ZDNET, TechRadar, Tom's Hardware, 9to5Mac, InfoQ, The New Stack, Data Center Knowledge, AWS News Blog, Azure Blog, Google Cloud Blog, CyberScoop, Krebs on Security, Dark Reading, SecurityWeek, The Hacker News, The Record, Help Net Security</p>
+    <p><strong>Science:</strong> ScienceDaily, Phys.org, Tech Xplore, Medical Xpress, Science News, Live Science, Space.com, NASA, Eos, Quanta Magazine, Knowable Magazine, IEEE Spectrum, MIT News</p>
+    <p><strong>More articles:</strong> links shared on Hacker News, a tech news community</p>
+    <p><strong>Papers:</strong> OpenAlex, Europe PMC, arXiv, and the Directory of Open Access Journals</p>
+    <p>News feeds cover recent stories. Searches are sent to these services, and this page does not save them.</p>
+  </details>
+</footer>
 </main>
 
 <script>
@@ -146,15 +160,67 @@ async function getJson(url) {
 const FIELDS = 'doi,display_name,publication_year,best_oa_location,primary_location';
 const openAlex = (path, params) => getJson('https://api.openalex.org/works' + path + '?' + new URLSearchParams({ select: FIELDS, ...params }));
 
-async function freePapers(words, from) {
+async function fromOpenAlex(words, from) {
   const filter = 'is_oa:true,is_retracted:false,type:article|preprint|review|conference-paper|book-chapter' + (from ? ',from_publication_date:' + from + '-01-01' : '');
-  return (await openAlex('', { search: words, filter, per_page: 8 }))?.results || [];
+  return (await openAlex('', { search: words, filter, per_page: 10 }))?.results || [];
+}
+// The other databases are reshaped to match OpenAlex, so one card layout fits all of them.
+const paper = (title, year, doi, source, pdf, page, version) => ({
+  display_name: title, publication_year: +year || '', doi: doi ? 'https://doi.org/' + doi.toLowerCase() : null,
+  best_oa_location: { pdf_url: pdf || null, landing_page_url: page || null, source: { display_name: source }, version }
+});
+async function fromEuropePmc(query, from) {
+  const free = '(OPEN_ACCESS:y OR HAS_FREE_FULLTEXT:y)' + (from ? ' AND FIRST_PDATE:[' + from + '-01-01 TO 2100-01-01]' : '');
+  const j = await getJson('https://www.ebi.ac.uk/europepmc/webservices/rest/search?' + new URLSearchParams({ query: query + ' AND ' + free, format: 'json', pageSize: 6, resultType: 'lite' }));
+  return (j?.resultList?.result || []).filter(x => x.pmcid || x.source === 'PPR').map(x => {
+    const page = x.pmcid ? 'https://europepmc.org/articles/' + x.pmcid : 'https://europepmc.org/article/PPR/' + x.id;
+    return paper((x.title || '').replace(/\.$/, ''), x.pubYear, x.doi, x.journalTitle || 'Europe PMC', x.pmcid && x.hasPDF === 'Y' ? page + '?pdf=render' : null, page, x.source === 'PPR' ? 'submittedVersion' : undefined);
+  });
+}
+async function fromArxiv(q, from, exact) {
+  const j = await getJson('/api/arxiv?' + new URLSearchParams({ q, ...(exact ? { exact: 1 } : {}) }));
+  return (j?.results || []).filter(x => !from || x.year >= from).map(x => paper(x.title, x.year, null, 'arXiv', x.url, null, 'submittedVersion'));
+}
+async function fromDoaj(words, from) {
+  const j = await getJson('https://doaj.org/api/search/articles/' + encodeURIComponent('bibjson.title:(' + words.split(' ').join(' AND ') + ')') + '?pageSize=6');
+  return (j?.results || []).map(x => x.bibjson).filter(b => b.link?.[0]?.url && (!from || +b.year >= from))
+    .map(b => paper(b.title, b.year, b.identifier?.find(i => i.type === 'doi')?.id, b.journal?.title, null, b.link[0].url));
+}
+async function freePapers(words, from) {
+  const list = words.replace(/[^\p{L}\d ]/gu, '').trim().split(/\s+/);
+  const sets = await Promise.allSettled([
+    fromOpenAlex(words, from),
+    fromEuropePmc('TITLE_ABS:(' + list.join(' AND ') + ')', from),
+    fromArxiv(words, from),
+    fromDoaj(list.join(' '), from)
+  ]);
+  if (sets.every(x => x.status === 'rejected')) throw sets[0].reason;
+  // Rank by how many search words the title has. Ties keep each database's own order.
+  const share = w => { const t = ' ' + norm(w.display_name); return list.filter(x => t.includes(' ' + x.toLowerCase().replace(/(?<=...)s$/, ''))).length; };
+  const seen = new Set();
+  return sets.flatMap((x, n) => (x.value || []).map((w, at) => ({ w, score: share(w), at: at + (n ? 0.5 : 0) })))
+    .filter(x => x.at === Math.floor(x.at) || x.score >= Math.ceil(list.length / 2))
+    .sort((a, b) => b.score - a.score || a.at - b.at).map(x => x.w)
+    .filter(w => { const t = norm(w.display_name); return t && !seen.has(t) && !(w.doi && seen.has(w.doi)) && seen.add(t) && (w.doi ? seen.add(w.doi) : true); })
+    .slice(0, 14);
 }
 const norm = t => plain(t).toLowerCase().match(/[\p{L}\d]+/gu)?.join(' ') || '';
 async function exactTitle(title) {
   const t = norm(title);
   const found = (await openAlex('', { filter: 'title.search:' + t, per_page: 5 }))?.results || [];
   return found.find(w => norm(w.display_name) === t) || null;
+}
+// When OpenAlex has no free copy, check the other databases for the same paper.
+async function withFreeCopy(w, doi) {
+  if (w?.best_oa_location) return w;
+  const id = doi || w?.doi?.replace(/^https?:\/\/doi\.org\//i, '');
+  const t = norm(w?.display_name);
+  const sets = await Promise.allSettled([
+    id ? fromEuropePmc('DOI:"' + id.replace(/"/g, '') + '"') : [],
+    t ? fromArxiv(t, null, true).then(list => list.filter(x => norm(x.display_name) === t)) : []
+  ]);
+  const copy = sets.flatMap(x => x.value || [])[0];
+  return copy ? { ...copy, ...(w || {}), best_oa_location: copy.best_oa_location } : w;
 }
 
 // Outlets that usually ask for a subscription, with the length of a typical library pass where one is common.
@@ -199,14 +265,16 @@ async function sharedLinks(words, from) {
   }
   return hits.slice(0, 8).map(h => ({ title: h.title, url: h.url, source: hostOf(h.url), date: h.created_at }));
 }
+const NEWS_GROUPS = 5;
 async function freeArticles(words, from) {
-  const [news, shared] = await Promise.allSettled([
-    getJson('/api/news?' + new URLSearchParams({ q: words })).then(j => j?.results || []),
-    sharedLinks(words, from)
-  ]);
-  if (news.status === 'rejected' && shared.status === 'rejected') throw shared.reason;
-  const all = [...(news.value || []), ...(shared.value || [])];
-  return all.filter((a, n) => all.findIndex(b => b.url === a.url) === n).slice(0, 12);
+  const groups = Array.from({ length: NEWS_GROUPS }, (_, g) => getJson('/api/news?' + new URLSearchParams({ g, q: words })).then(j => j?.results || []));
+  const sets = await Promise.allSettled([...groups, sharedLinks(words, from)]);
+  if (sets.every(x => x.status === 'rejected')) throw sets[0].reason;
+  const shared = sets.pop().value || [];
+  const news = sets.flatMap(x => x.value || []).sort((a, b) => b.score - a.score || b.date - a.date);
+  const seen = new Set();
+  const fresh = a => { const t = norm(a.title); return !seen.has(a.url) && !seen.has(t) && seen.add(a.url) && seen.add(t); };
+  return [...news.filter(fresh).slice(0, 12), ...shared.filter(fresh).slice(0, 8)];
 }
 
 // ---------- results ----------
@@ -224,7 +292,7 @@ function paperCard(w, doi) {
     p.append(el('span', 'Free copy: ', 'free'), link(isPdf ? 'open the PDF' : 'open the page', href));
     if (version) p.append(' (' + version + ')');
   } else {
-    p.append('No free copy on record. ');
+    p.append('No free copy found in OpenAlex, Europe PMC, or arXiv. ');
     const page = w?.doi || (doi && 'https://doi.org/' + encodeURI(doi));
     if (page) p.append(link('Publisher page', page));
   }
@@ -271,7 +339,9 @@ function moreLinks(q, papers) {
     ['NPR', 'https://www.npr.org/search/?query=' + e],
     ['BBC', 'https://www.bbc.co.uk/search?q=' + e],
     ['Google News', 'https://news.google.com/search?q=' + e, 'includes some paywalled outlets'],
-    ...(papers ? [['Google Scholar', 'https://scholar.google.com/scholar?q=' + e, 'check "All versions" under a result']] : []),
+    ...(papers ? [['Google Scholar', 'https://scholar.google.com/scholar?q=' + e, 'check "All versions" under a result'],
+      ['Semantic Scholar', 'https://www.semanticscholar.org/search?q=' + e],
+      ['CORE', 'https://core.ac.uk/search?q=' + e, 'university repositories']] : []),
     ['PressReader', 'https://www.pressreader.com/search?query=' + e, 'newspapers, free with many library cards']
   ]);
 }
@@ -287,7 +357,7 @@ async function run(raw) {
     try {
       paperCard(arxiv
         ? { display_name: 'arXiv ' + arxiv[1], best_oa_location: { pdf_url: 'https://arxiv.org/pdf/' + arxiv[1] } }
-        : await openAlex('/doi:' + encodeURIComponent(doi), {}), doi);
+        : await withFreeCopy(await openAlex('/doi:' + encodeURIComponent(doi), {}), doi), doi);
     } catch { out.append(el('p', 'The lookup did not respond. Try again in a minute.')); }
     return;
   }
@@ -307,13 +377,13 @@ async function run(raw) {
   const [articles, papers, exact] = await Promise.allSettled([
     freeArticles(words, from),
     url ? [] : freePapers(words, from),
-    checkTitle ? exactTitle(raw) : null
+    checkTitle ? exactTitle(raw).then(w => w && withFreeCopy(w)) : null
   ]);
   const match = exact.value;
   if (match) {
     out.append(el('h2', 'Exact title match'));
     paperCard(match);
-    if (papers.value) papers.value = papers.value.filter(w => w.doi !== match.doi);
+    if (papers.value) papers.value = papers.value.filter(w => w.doi !== match.doi && norm(w.display_name) !== norm(match.display_name));
   }
   const showArticles = () => match || section(url ? 'Free coverage of the same topic' : 'Articles', articles, articleCard, NO_ARTICLES);
   const showPapers = () => url || section('Papers', papers, paperCard, NO_PAPERS);

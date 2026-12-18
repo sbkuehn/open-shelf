@@ -18,18 +18,24 @@ Phrases like "recent" or "since 2023" limit results by date. Open Shelf does not
 
 ## Where results come from
 
-- **News:** public headline feeds from NPR, BBC News, The Guardian, PBS News, and Ars Technica
+- **News:** public headline feeds from 85 outlets that do not usually charge readers, covering world, US, investigative, health, climate, technology, cloud, security, and science news. The full list is in `GROUPS` in `site/_worker.js` and in the page footer.
 - **More articles:** links shared on Hacker News, through the Algolia search API
-- **Papers:** OpenAlex, filtered to open access
+- **Papers:** OpenAlex, Europe PMC, arXiv, and the Directory of Open Access Journals
+
+When OpenAlex has no free copy of a paper, the page checks Europe PMC and arXiv for the same one.
 
 No API keys are needed, and the page does not store what visitors type. Searches do go to the services listed above.
+
+## How the news search stays on the free plan
+
+Cloudflare's free plan allows 50 outgoing requests per function call. The feeds are split into five groups, and the page calls `/api/news?g=0` through `g=4` side by side, so each group gets its own allowance. Parsed headlines are cached for 15 minutes.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `site/index.html` | The whole page: markup, styles, and search logic |
-| `site/_worker.js` | The news search at `/api/news`, which reads and caches the headline feeds |
+| `site/_worker.js` | The news search at `/api/news` and the arXiv search at `/api/arxiv` |
 | `site/_routes.json` | Sends only `/api/*` to the function, so page loads stay static |
 | `wrangler.toml` | Cloudflare Pages settings |
 
@@ -50,7 +56,7 @@ Deploying with `--branch preview` creates a preview link and leaves the live sit
 
 ## Common changes
 
-- **Add or remove a news source:** edit `FEEDS` in `site/_worker.js`, then update the footer in `site/index.html`.
+- **Add or remove a news source:** edit `GROUPS` in `site/_worker.js`, then update the footer in `site/index.html`. Keep each group under 35 feeds. If you add a group, raise `NEWS_GROUPS` in `site/index.html`.
 - **Mark an outlet as subscription only:** add the domain to `PAID` in `site/index.html`.
 
 ## Good to know
