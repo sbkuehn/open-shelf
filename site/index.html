@@ -3,408 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.openalex.org https://hn.algolia.com https://www.ebi.ac.uk https://doaj.org; base-uri 'none'; form-action 'none'">
-<title>Open Shelf: find the free version</title>
-<style>
-:root{--bg:#f5f6fa;--card:#fff;--ink:#14162b;--soft:#5a5f7a;--line:#d9dcea;--blue:#2500ff;--on:#fff;--ok:#0b6b45}
-@media(prefers-color-scheme:dark){:root{--bg:#10121f;--card:#191c2e;--ink:#eceefb;--soft:#a3a8c6;--line:#30344f;--blue:#a99cff;--on:#10121f;--ok:#62d3a2}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
-main{max-width:40rem;margin:0 auto;padding:3rem 16px 4rem}
-h1{font-size:2.1rem;line-height:1.1;letter-spacing:-.03em;margin:0 0 .5rem}
-h2{font-size:1.1rem;margin:2rem 0 .75rem}
-p{margin:0 0 1rem}
-.soft{color:var(--soft);font-size:.92rem}
-label{display:block;font-weight:600;margin-bottom:.35rem}
-textarea{width:100%;display:block;resize:vertical;font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:8px;padding:.75rem}
-button{font:inherit;font-weight:600;color:var(--on);background:var(--blue);border:0;border-radius:8px;padding:.75rem 1.25rem;margin-top:.75rem;cursor:pointer}
-button:disabled{opacity:.6;cursor:wait}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-a{color:var(--blue)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem;overflow-wrap:anywhere}
-.card p{margin:.25rem 0 0}
-.title{font-weight:600}
-.free{color:var(--ok);font-weight:600}
-ul{margin:0;padding-left:1.2rem}
-li{margin:.45rem 0}
-#out{margin-top:1rem}
-footer{margin-top:2.5rem}
-summary{cursor:pointer}
-footer p{margin:.75rem 0 0}
-</style>
+<title>Open Shelf: find free articles and papers</title>
+<meta name="description" content="Search free news, archives, and open research papers in one place. Paste a link, DOI, or title, or ask in plain words.">
+<link rel="canonical" href="https://openshelf.sbkuehn.com/">
+<meta property="og:title" content="Open Shelf">
+<meta property="og:description" content="Find free articles and papers in one search.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://openshelf.sbkuehn.com/">
+<meta property="og:image" content="https://openshelf.sbkuehn.com/icon-512.png">
+<meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10121f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
 </head>
 <body>
 <main>
-<h1>Open Shelf</h1>
+<h1><a href="/">Open Shelf</a></h1>
 <p>Find free articles and papers. Ask in plain words, or paste a link, DOI, or title.</p>
 
-<form id="form">
+<form id="form" role="search">
   <label for="q">What do you want to read?</label>
-  <textarea id="q" rows="2" maxlength="400" required placeholder="recent articles on the cost of running AI"></textarea>
+  <textarea id="q" rows="2" maxlength="400" required enterkeyhint="search" placeholder="recent articles on the cost of running AI"></textarea>
+  <div class="filters">
+    <label>Show <select id="show"><option value="">Everything</option><option value="articles">Articles</option><option value="papers">Papers</option></select></label>
+    <label>From <select id="when"><option value="">Any time</option><option value="7">Past week</option><option value="31">Past month</option><option value="365">Past year</option><option value="1826">Past 5 years</option></select></label>
+    <label>Sort by <select id="sort"><option value="">Best match</option><option value="new">Newest</option></select></label>
+  </div>
   <button id="go">Search</button>
 </form>
+<p id="status" class="soft" role="status"></p>
+<noscript><p>Open Shelf needs JavaScript to search.</p></noscript>
 
-<div id="out" aria-live="polite"></div>
+<div id="out"></div>
+
 <footer class="soft">
   <details>
-    <summary>Where results come from</summary>
-    <p><strong>World:</strong> BBC News, The Guardian, Al Jazeera, DW, France 24, Euronews, Sky News, The Independent, RTE, ABC Australia, RNZ, CNA, Japan Today, Middle East Eye, Kyiv Independent, RFE/RL, Global News, UN News</p>
-    <p><strong>United States:</strong> NPR, PBS News, CBS News, ABC News, NBC News, Fox News, CNBC, Axios, The Hill, Roll Call, Washington Examiner, Reason, Mother Jones, Texas Tribune, CalMatters, Chalkbeat</p>
-    <p><strong>Investigations, health, climate, and analysis:</strong> ProPublica, The Conversation, The Marshall Project, The 19th, KFF Health News, Inside Climate News, Grist, Carbon Brief, Yale E360, Canary Media, Electrek, Mongabay, Undark, Global Voices, Rest of World, The New Humanitarian, Big Think</p>
-    <p><strong>Technology, cloud, and security:</strong> Ars Technica, The Register, TechCrunch, Engadget, ZDNET, TechRadar, Tom's Hardware, 9to5Mac, InfoQ, The New Stack, Data Center Knowledge, AWS News Blog, Azure Blog, Google Cloud Blog, CyberScoop, Krebs on Security, Dark Reading, SecurityWeek, The Hacker News, The Record, Help Net Security</p>
-    <p><strong>Science:</strong> ScienceDaily, Phys.org, Tech Xplore, Medical Xpress, Science News, Live Science, Space.com, NASA, Eos, Quanta Magazine, Knowable Magazine, IEEE Spectrum, MIT News</p>
-    <p><strong>More articles:</strong> links shared on Hacker News, a tech news community</p>
-    <p><strong>Papers:</strong> OpenAlex, Europe PMC, arXiv, and the Directory of Open Access Journals</p>
-    <p>News feeds cover recent stories. Searches are sent to these services, and this page does not save them.</p>
+    <summary>Search tips</summary>
+    <p>Put an exact phrase in quotes: "zero trust". Leave a word out with a minus sign: jaguar -car. Add a date in plain words: since 2023, this month, recent.</p>
+    <p>The address bar updates with each search, so you can bookmark or share results.</p>
   </details>
+  <details id="sources">
+    <summary>Where results come from</summary>
+    <div id="source-list"><p>Loading...</p></div>
+    <p>Older articles also come from links shared on Hacker News, a tech news community. University repository papers are provided by CORE.</p>
+  </details>
+  <p>Open Shelf links to free, legal copies and does not bypass paywalls. Searches go to the sources above, and this site does not save them. <a href="https://github.com/sbkuehn/open-shelf">Source code</a></p>
 </footer>
 </main>
-
-<script>
-const $ = id => document.getElementById(id);
-const out = $('out');
-// Earlier versions saved an email here. Nothing is saved now.
-try { localStorage.removeItem('email'); } catch {}
-
-// ---------- small DOM helpers (text only, never innerHTML) ----------
-function el(tag, text, cls) {
-  const n = document.createElement(tag);
-  if (text) n.textContent = text;
-  if (cls) n.className = cls;
-  return n;
-}
-function link(text, href) {
-  const a = el('a', text);
-  if (/^https?:\/\//i.test(href)) a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return a;
-}
-function list(heading, items) {
-  out.append(el('h2', heading));
-  const ul = el('ul');
-  for (const [text, href, note] of items) {
-    const li = el('li');
-    li.append(link(text, href));
-    if (note) li.append(' ', el('span', note, 'soft'));
-    ul.append(li);
-  }
-  out.append(ul);
-}
-// Titles sometimes carry HTML tags or entities, so reduce them to plain text.
-const plain = t => new DOMParser().parseFromString(t || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
-
-// ---------- work out what was pasted ----------
-function findDoi(s) {
-  let t = s;
-  try { t = decodeURIComponent(s); } catch {}
-  const m = t.match(/10\.\d{4,9}\/[^\s"<>?#&]+/);
-  if (m) {
-    let d = m[0].replace(/\/(full|pdf|epdf|abstract|meta|html)$/i, '').replace(/\.pdf$/i, '').replace(/[.,;:]+$/, '');
-    // Drop a trailing ")" only when the DOI has no matching "(".
-    while (d.endsWith(')') && d.split(')').length > d.split('(').length) d = d.slice(0, -1);
-    return d;
-  }
-  const nature = t.match(/nature\.com\/articles\/([a-z0-9-]+)/i);
-  if (nature && !/^d41586/i.test(nature[1])) return '10.1038/' + nature[1];
-  const arxiv = t.match(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/i);
-  if (arxiv) return '10.48550/arXiv.' + arxiv[1];
-  return null;
-}
-function asUrl(s) {
-  if (/\s/.test(s)) return null;
-  try { return new URL(/^https?:\/\//i.test(s) ? s : /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/|$)/i.test(s) ? 'https://' + s : 'x'); }
-  catch { return null; }
-}
-// Turn the wordiest part of a URL path into search words.
-function slugWords(url) {
-  let path = url.pathname;
-  try { path = decodeURIComponent(path); } catch {}
-  const best = path.split('/')
-    .map(p => p.replace(/\.\w{2,5}$/, '').split(/[-_+]+/).filter(w => /^[\p{L}\d]+$/u.test(w) && !/^(?=.*\d)([a-z\d]{6,}|(?=.*[a-f])[a-f\d]{4,})$/i.test(w)))
-    .sort((a, b) => b.length - a.length)[0] || [];
-  return best.length >= 3 ? best.slice(0, 12).join(' ') : '';
-}
-
-// ---------- turn a sentence into search words ----------
-const FILLER = new Set(('a an the and or of to in on for with about by from at as is are was were be been being do does did can could should would will may might ' +
-  'how what why when where which who whom whose that these those this it its i im me my we our us you your they their he she ' +
-  'find show give get search look looking need want help tell explain please let know learn read reading write written ' +
-  'paper papers article articles news story stories research study studies coverage report reports post posts blog blogs ' +
-  'something anything some any best good free there has have had into than then also way ways thing things really just more most').split(' '));
-function parsePrompt(raw) {
-  let s = raw.toLowerCase().replace(/[\u2018\u2019']/g, '');
-  const now = new Date().getFullYear();
-  let from = null;
-  s = s.replace(/\b(since|after|from)\s+((?:19|20)\d\d)\b/, (_, w, y) => { from = +y + (w === 'after' ? 1 : 0); return ' '; });
-  s = s.replace(/\b(recent|recently|latest|newest|this year)\b/g, () => { from = from || now - 1; return ' '; });
-  const words = s.match(/[\p{L}\d]+[+#]*/gu) || [];
-  const kept = words.filter(w => !FILLER.has(w));
-  return {
-    words: [...new Set(kept.length ? kept : words)].slice(0, 8).join(' '),
-    from,
-    papersFirst: /\b(papers?|stud(y|ies)|research|journals?)\b/i.test(raw) && !/\b(articles?|news|stor(y|ies))\b/i.test(raw)
-  };
-}
-const isPrompt = s => /\?\s*$/.test(s) ||
-  /^(find|show|give|get|search|look|i|im|i'm|what|how|why|when|where|who|which|are|is|do|does|can|should|please|tell|explain|recent|latest|papers?|articles?|news|stories|research)\b/i.test(s);
-
-// ---------- lookups ----------
-async function getJson(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(r.status === 429 ? 'limit' : 'HTTP ' + r.status);
-  return r.json();
-}
-const FIELDS = 'doi,display_name,publication_year,best_oa_location,primary_location';
-const openAlex = (path, params) => getJson('https://api.openalex.org/works' + path + '?' + new URLSearchParams({ select: FIELDS, ...params }));
-
-async function fromOpenAlex(words, from) {
-  const filter = 'is_oa:true,is_retracted:false,type:article|preprint|review|conference-paper|book-chapter' + (from ? ',from_publication_date:' + from + '-01-01' : '');
-  return (await openAlex('', { search: words, filter, per_page: 10 }))?.results || [];
-}
-// The other databases are reshaped to match OpenAlex, so one card layout fits all of them.
-const paper = (title, year, doi, source, pdf, page, version) => ({
-  display_name: title, publication_year: +year || '', doi: doi ? 'https://doi.org/' + doi.toLowerCase() : null,
-  best_oa_location: { pdf_url: pdf || null, landing_page_url: page || null, source: { display_name: source }, version }
-});
-async function fromEuropePmc(query, from) {
-  const free = '(OPEN_ACCESS:y OR HAS_FREE_FULLTEXT:y)' + (from ? ' AND FIRST_PDATE:[' + from + '-01-01 TO 2100-01-01]' : '');
-  const j = await getJson('https://www.ebi.ac.uk/europepmc/webservices/rest/search?' + new URLSearchParams({ query: query + ' AND ' + free, format: 'json', pageSize: 6, resultType: 'lite' }));
-  return (j?.resultList?.result || []).filter(x => x.pmcid || x.source === 'PPR').map(x => {
-    const page = x.pmcid ? 'https://europepmc.org/articles/' + x.pmcid : 'https://europepmc.org/article/PPR/' + x.id;
-    return paper((x.title || '').replace(/\.$/, ''), x.pubYear, x.doi, x.journalTitle || 'Europe PMC', x.pmcid && x.hasPDF === 'Y' ? page + '?pdf=render' : null, page, x.source === 'PPR' ? 'submittedVersion' : undefined);
-  });
-}
-async function fromArxiv(q, from, exact) {
-  const j = await getJson('/api/arxiv?' + new URLSearchParams({ q, ...(exact ? { exact: 1 } : {}) }));
-  return (j?.results || []).filter(x => !from || x.year >= from).map(x => paper(x.title, x.year, null, 'arXiv', x.url, null, 'submittedVersion'));
-}
-async function fromDoaj(words, from) {
-  const j = await getJson('https://doaj.org/api/search/articles/' + encodeURIComponent('bibjson.title:(' + words.split(' ').join(' AND ') + ')') + '?pageSize=6');
-  return (j?.results || []).map(x => x.bibjson).filter(b => b.link?.[0]?.url && (!from || +b.year >= from))
-    .map(b => paper(b.title, b.year, b.identifier?.find(i => i.type === 'doi')?.id, b.journal?.title, null, b.link[0].url));
-}
-async function freePapers(words, from) {
-  const list = words.replace(/[^\p{L}\d ]/gu, '').trim().split(/\s+/);
-  const sets = await Promise.allSettled([
-    fromOpenAlex(words, from),
-    fromEuropePmc('TITLE_ABS:(' + list.join(' AND ') + ')', from),
-    fromArxiv(words, from),
-    fromDoaj(list.join(' '), from)
-  ]);
-  if (sets.every(x => x.status === 'rejected')) throw sets[0].reason;
-  // Rank by how many search words the title has. Ties keep each database's own order.
-  const share = w => { const t = ' ' + norm(w.display_name); return list.filter(x => t.includes(' ' + x.toLowerCase().replace(/(?<=...)s$/, ''))).length; };
-  const seen = new Set();
-  return sets.flatMap((x, n) => (x.value || []).map((w, at) => ({ w, score: share(w), at: at + (n ? 0.5 : 0) })))
-    .filter(x => x.at === Math.floor(x.at) || x.score >= Math.ceil(list.length / 2))
-    .sort((a, b) => b.score - a.score || a.at - b.at).map(x => x.w)
-    .filter(w => { const t = norm(w.display_name); return t && !seen.has(t) && !(w.doi && seen.has(w.doi)) && seen.add(t) && (w.doi ? seen.add(w.doi) : true); })
-    .slice(0, 14);
-}
-const norm = t => plain(t).toLowerCase().match(/[\p{L}\d]+/gu)?.join(' ') || '';
-async function exactTitle(title) {
-  const t = norm(title);
-  const found = (await openAlex('', { filter: 'title.search:' + t, per_page: 5 }))?.results || [];
-  return found.find(w => norm(w.display_name) === t) || null;
-}
-// When OpenAlex has no free copy, check the other databases for the same paper.
-async function withFreeCopy(w, doi) {
-  if (w?.best_oa_location) return w;
-  const id = doi || w?.doi?.replace(/^https?:\/\/doi\.org\//i, '');
-  const t = norm(w?.display_name);
-  const sets = await Promise.allSettled([
-    id ? fromEuropePmc('DOI:"' + id.replace(/"/g, '') + '"') : [],
-    t ? fromArxiv(t, null, true).then(list => list.filter(x => norm(x.display_name) === t)) : []
-  ]);
-  const copy = sets.flatMap(x => x.value || [])[0];
-  return copy ? { ...copy, ...(w || {}), best_oa_location: copy.best_oa_location } : w;
-}
-
-// Outlets that usually ask for a subscription, with the length of a typical library pass where one is common.
-const PAID = {
-  'nytimes.com': ['The New York Times', '24 to 72 hours'], 'wsj.com': ['The Wall Street Journal', '3 days'], 'washingtonpost.com': ['The Washington Post', '7 days'],
-  'bloomberg.com': ['Bloomberg'], 'ft.com': ['Financial Times'], 'economist.com': ['The Economist'], 'newyorker.com': ['The New Yorker'],
-  'theatlantic.com': ['The Atlantic'], 'wired.com': ['Wired'], 'businessinsider.com': ['Business Insider'], 'telegraph.co.uk': ['The Telegraph'],
-  'thetimes.com': ['The Times'], 'thetimes.co.uk': ['The Times'], 'latimes.com': ['Los Angeles Times'], 'bostonglobe.com': ['The Boston Globe'],
-  'chicagotribune.com': ['Chicago Tribune'], 'sfchronicle.com': ['San Francisco Chronicle'], 'seattletimes.com': ['The Seattle Times'],
-  'theinformation.com': ['The Information'], 'hbr.org': ['Harvard Business Review'], 'foreignpolicy.com': ['Foreign Policy'],
-  'foreignaffairs.com': ['Foreign Affairs'], 'barrons.com': ["Barron's"], 'seekingalpha.com': ['Seeking Alpha'], 'nikkei.com': ['Nikkei'],
-  'scmp.com': ['South China Morning Post'], 'technologyreview.com': ['MIT Technology Review'], 'newscientist.com': ['New Scientist'],
-  'scientificamerican.com': ['Scientific American'], 'reuters.com': ['Reuters'], 'fortune.com': ['Fortune'], 'forbes.com': ['Forbes'],
-  'medium.com': ['Medium'], 'stratechery.com': ['Stratechery'], 'vanityfair.com': ['Vanity Fair'], 'nymag.com': ['New York Magazine'],
-  'vulture.com': ['Vulture'], 'haaretz.com': ['Haaretz'], 'spiegel.de': ['Der Spiegel'], 'lemonde.fr': ['Le Monde']
-};
-// Not articles.
-const OTHER = 'github.com youtube.com youtu.be twitter.com x.com reddit.com archive.is archive.ph archive.today'.split(' ');
-const within = (host, d) => host === d || host.endsWith('.' + d);
-const paidOutlet = host => PAID[Object.keys(PAID).find(d => within(host, d))];
-const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-async function sharedLinks(words, from) {
-  const base = { tags: 'story', hitsPerPage: 40, restrictSearchableAttributes: 'title' };
-  if (from) base.numericFilters = 'created_at_i>' + Date.UTC(from, 0, 1) / 1000;
-  const ask = async extra => (await getJson('https://hn.algolia.com/api/v1/search?' + new URLSearchParams({ query: words, ...base, ...extra })))?.hits || [];
-  const seen = new Set();
-  const usable = hits => hits.filter(h => {
-    const host = hostOf(h.url), key = (h.url || '').split(/[?#]/)[0];
-    if (!host || seen.has(key) || /^(show|ask|tell|launch) hn\b/i.test(h.title) || paidOutlet(host) || OTHER.some(d => within(host, d))) return false;
-    seen.add(key);
-    return true;
-  });
-  let hits = usable(await ask({}));
-  // Long prompts rarely match word for word, so loosen the match and keep titles that share at least two words.
-  if (hits.length < 4) {
-    const want = words.split(' ');
-    const need = Math.min(2, want.length);
-    hits = hits.concat(usable(await ask({ optionalWords: words })).filter(h => {
-      const t = ' ' + norm(h.title) + ' ';
-      return want.filter(w => t.includes(' ' + w)).length >= need;
-    }));
-  }
-  return hits.slice(0, 8).map(h => ({ title: h.title, url: h.url, source: hostOf(h.url), date: h.created_at }));
-}
-const NEWS_GROUPS = 5;
-async function freeArticles(words, from) {
-  const groups = Array.from({ length: NEWS_GROUPS }, (_, g) => getJson('/api/news?' + new URLSearchParams({ g, q: words })).then(j => j?.results || []));
-  const sets = await Promise.allSettled([...groups, sharedLinks(words, from)]);
-  if (sets.every(x => x.status === 'rejected')) throw sets[0].reason;
-  const shared = sets.pop().value || [];
-  const news = sets.flatMap(x => x.value || []).sort((a, b) => b.score - a.score || b.date - a.date);
-  const seen = new Set();
-  const fresh = a => { const t = norm(a.title); return !seen.has(a.url) && !seen.has(t) && seen.add(a.url) && seen.add(t); };
-  return [...news.filter(fresh).slice(0, 12), ...shared.filter(fresh).slice(0, 8)];
-}
-
-// ---------- results ----------
-function paperCard(w, doi) {
-  const c = el('div', '', 'card');
-  const best = w?.best_oa_location;
-  c.append(el('div', plain(w?.display_name) || doi, 'title'));
-  const meta = [plain((best || w?.primary_location)?.source?.display_name), w?.publication_year].filter(Boolean).join(', ');
-  if (meta) c.append(el('p', meta, 'soft'));
-  const p = el('p');
-  const href = best?.pdf_url || best?.landing_page_url;
-  if (href) {
-    const version = { acceptedVersion: 'accepted manuscript', submittedVersion: 'preprint' }[best.version];
-    const isPdf = best.pdf_url && !/^https?:\/\/(dx\.)?doi\.org\//i.test(best.pdf_url);
-    p.append(el('span', 'Free copy: ', 'free'), link(isPdf ? 'open the PDF' : 'open the page', href));
-    if (version) p.append(' (' + version + ')');
-  } else {
-    p.append('No free copy found in OpenAlex, Europe PMC, or arXiv. ');
-    const page = w?.doi || (doi && 'https://doi.org/' + encodeURI(doi));
-    if (page) p.append(link('Publisher page', page));
-  }
-  c.append(p);
-  out.append(c);
-}
-function articleCard(h) {
-  const c = el('div', '', 'card');
-  const t = el('div', '', 'title');
-  t.append(link(plain(h.title), h.url));
-  const when = h.date ? new Date(h.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
-  c.append(t, el('p', [h.source, when].filter(Boolean).join(', '), 'soft'));
-  out.append(c);
-}
-// For a pasted link to a subscription outlet: ways to read that exact article.
-function readThisArticle(url, [name, pass], words) {
-  const google = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
-  out.append(el('h2', 'Read this article'));
-  const c = el('div', '', 'card');
-  const ul = el('ul');
-  const item = (...parts) => { const li = el('li'); li.append(...parts); ul.append(li); };
-  c.append(el('div', name + ' usually needs a subscription', 'title'));
-  item('With a library card: ', link('find a library near you that offers ' + name, google('public library card free digital access "' + name + '" near me')),
-    pass ? '. Passes often last ' + pass + ' and can be renewed.' : '. Availability varies by library.');
-  if (words) item('Republished elsewhere: ', link('look for this story on Yahoo or MSN', google(words + ' (site:yahoo.com OR site:msn.com)')), ', which carry some partner stories for free.');
-  item('From a subscriber: some outlets let subscribers send a gift link that opens the full article.');
-  item('Have access already? ', link('Open the original', url.href));
-  c.append(ul);
-  out.append(c);
-}
-function section(heading, result, card, none) {
-  out.append(el('h2', heading));
-  if (result.status === 'rejected') {
-    out.append(el('p', result.reason?.message === 'limit'
-      ? 'You have used the free searches for today. The limit resets at midnight UTC.'
-      : 'The search did not respond. Try again in a minute.'));
-  } else if (!result.value.length) out.append(el('p', none));
-  else result.value.forEach(x => card(x));
-}
-function moreLinks(q, papers) {
-  const e = encodeURIComponent(q);
-  list('Keep looking', [
-    ['AP News', 'https://apnews.com/search?q=' + e],
-    ['NPR', 'https://www.npr.org/search/?query=' + e],
-    ['BBC', 'https://www.bbc.co.uk/search?q=' + e],
-    ['Google News', 'https://news.google.com/search?q=' + e, 'includes some paywalled outlets'],
-    ...(papers ? [['Google Scholar', 'https://scholar.google.com/scholar?q=' + e, 'check "All versions" under a result'],
-      ['Semantic Scholar', 'https://www.semanticscholar.org/search?q=' + e],
-      ['CORE', 'https://core.ac.uk/search?q=' + e, 'university repositories']] : []),
-    ['PressReader', 'https://www.pressreader.com/search?query=' + e, 'newspapers, free with many library cards']
-  ]);
-}
-
-// ---------- main flow ----------
-const NO_ARTICLES = 'No free articles matched. Try fewer or simpler words, or use the links below.';
-const NO_PAPERS = 'No free papers matched. Try fewer or simpler words.';
-async function run(raw) {
-  const doi = findDoi(raw);
-  if (doi) {
-    out.append(el('h2', 'Paper'));
-    const arxiv = doi.match(/^10\.48550\/arxiv\.(.+)/i);
-    try {
-      paperCard(arxiv
-        ? { display_name: 'arXiv ' + arxiv[1], best_oa_location: { pdf_url: 'https://arxiv.org/pdf/' + arxiv[1] } }
-        : await withFreeCopy(await openAlex('/doi:' + encodeURIComponent(doi), {}), doi), doi);
-    } catch { out.append(el('p', 'The lookup did not respond. Try again in a minute.')); }
-    return;
-  }
-  const url = asUrl(raw);
-  const slug = url && slugWords(url);
-  const paid = url && paidOutlet(hostOf(url.href));
-  if (paid) readThisArticle(url, paid, slug);
-  if (url && !slug) {
-    out.append(el('h2', 'That link has no readable title'), el('p', 'Paste the headline to find free coverage of the same story.'));
-    return;
-  }
-  const { words, from, papersFirst } = parsePrompt(slug || raw);
-  if (!words) { out.append(el('p', 'Add a few words to search for.')); return; }
-  out.append(el('p', 'Searching for: ' + words + (from ? ', ' + from + ' or newer' : ''), 'soft'));
-
-  const checkTitle = !url && !isPrompt(raw) && raw.split(/\s+/).length >= 3;
-  const [articles, papers, exact] = await Promise.allSettled([
-    freeArticles(words, from),
-    url ? [] : freePapers(words, from),
-    checkTitle ? exactTitle(raw).then(w => w && withFreeCopy(w)) : null
-  ]);
-  const match = exact.value;
-  if (match) {
-    out.append(el('h2', 'Exact title match'));
-    paperCard(match);
-    if (papers.value) papers.value = papers.value.filter(w => w.doi !== match.doi && norm(w.display_name) !== norm(match.display_name));
-  }
-  const showArticles = () => match || section(url ? 'Free coverage of the same topic' : 'Articles', articles, articleCard, NO_ARTICLES);
-  const showPapers = () => url || section('Papers', papers, paperCard, NO_PAPERS);
-  if (papersFirst) { showPapers(); showArticles(); } else { showArticles(); showPapers(); }
-  moreLinks(words, !url);
-}
-
-$('form').addEventListener('submit', async ev => {
-  ev.preventDefault();
-  const raw = $('q').value.trim();
-  if (!raw || $('go').disabled) return;
-  out.replaceChildren();
-  $('go').disabled = true;
-  $('go').textContent = 'Searching...';
-  try { await run(raw); }
-  finally { $('go').disabled = false; $('go').textContent = 'Search'; }
-});
-// Enter searches, Shift+Enter adds a line.
-$('q').addEventListener('keydown', ev => {
-  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('form').requestSubmit(); }
-});
-</script>
 </body>
 </html>

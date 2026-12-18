@@ -1,120 +1,37 @@
-// Open Shelf search functions.
-// /api/news?g=0..4&q=  matches headlines from public feeds. Only titles, sources, and links are returned.
-// /api/arxiv?q=        searches arXiv, which browsers cannot call directly.
-//
-// The free Cloudflare plan allows 50 outgoing requests per call. Feeds are split into groups that the
-// page calls side by side, so each group gets its own allowance. Keep every group under 35 feeds.
-const bbc = s => 'https://feeds.bbci.co.uk/news/' + s + 'rss.xml';
-const guardian = s => 'https://www.theguardian.com/' + s + '/rss';
-const npr = n => 'https://feeds.npr.org/' + n + '/rss.xml';
-export const GROUPS = [
-  { // World
-    'BBC News': [bbc(''), bbc('world/'), bbc('technology/'), bbc('business/'), bbc('science_and_environment/'), bbc('health/')],
-    'The Guardian': [guardian('world'), guardian('us-news'), guardian('technology'), guardian('business'), guardian('science')],
-    'Al Jazeera': 'https://www.aljazeera.com/xml/rss/all.xml',
-    'DW': 'https://rss.dw.com/rdf/rss-en-all',
-    'France 24': 'https://www.france24.com/en/rss',
-    'Euronews': 'https://www.euronews.com/rss',
-    'Sky News': 'https://feeds.skynews.com/feeds/rss/world.xml',
-    'The Independent': 'https://www.independent.co.uk/news/world/rss',
-    'RTE': 'https://www.rte.ie/feeds/rss/?index=/news/',
-    'ABC Australia': 'https://www.abc.net.au/news/feed/51120/rss.xml',
-    'RNZ': 'https://www.rnz.co.nz/rss/national.xml',
-    'CNA': 'https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml',
-    'Japan Today': 'https://japantoday.com/feed',
-    'Middle East Eye': 'https://www.middleeasteye.net/rss',
-    'Kyiv Independent': 'https://kyivindependent.com/news-archive/rss/',
-    'RFE/RL': 'https://www.rferl.org/api/',
-    'Global News': 'https://globalnews.ca/feed/',
-    'UN News': 'https://news.un.org/feed/subscribe/en/news/all/rss.xml'
-  },
-  { // United States
-    'NPR': [npr(1001), npr(1019), npr(1006), npr(1007), npr(1128)],
-    'PBS News': 'https://www.pbs.org/newshour/feeds/rss/headlines',
-    'CBS News': 'https://www.cbsnews.com/latest/rss/main',
-    'ABC News': 'https://abcnews.go.com/abcnews/topstories',
-    'NBC News': 'https://feeds.nbcnews.com/nbcnews/public/news',
-    'Fox News': 'https://moxie.foxnews.com/google-publisher/latest.xml',
-    'CNBC': 'https://www.cnbc.com/id/100003114/device/rss/rss.html',
-    'Axios': 'https://api.axios.com/feed/',
-    'The Hill': 'https://thehill.com/news/feed/',
-    'Roll Call': 'https://rollcall.com/feed/',
-    'Washington Examiner': 'https://www.washingtonexaminer.com/feed/',
-    'Reason': 'https://reason.com/latest/feed/',
-    'Mother Jones': 'https://www.motherjones.com/feed/',
-    'Texas Tribune': 'https://www.texastribune.org/feeds/main/',
-    'CalMatters': 'https://calmatters.org/feed/',
-    'Chalkbeat': 'https://www.chalkbeat.org/arc/outboundfeeds/rss/'
-  },
-  { // Investigations, health, climate, and analysis
-    'ProPublica': 'https://www.propublica.org/feeds/propublica/main',
-    'The Conversation': 'https://theconversation.com/us/articles.atom',
-    'The Marshall Project': 'https://www.themarshallproject.org/rss/recent.rss',
-    'The 19th': 'https://19thnews.org/feed/',
-    'KFF Health News': 'https://kffhealthnews.org/feed/',
-    'Inside Climate News': 'https://insideclimatenews.org/feed/',
-    'Grist': 'https://grist.org/feed/',
-    'Carbon Brief': 'https://www.carbonbrief.org/feed/',
-    'Yale E360': 'https://e360.yale.edu/feed.xml',
-    'Canary Media': 'https://www.canarymedia.com/rss.rss',
-    'Electrek': 'https://electrek.co/feed/',
-    'Mongabay': 'https://news.mongabay.com/feed/',
-    'Undark': 'https://undark.org/feed/',
-    'Global Voices': 'https://globalvoices.org/feed/',
-    'Rest of World': 'https://restofworld.org/feed/latest/',
-    'The New Humanitarian': 'https://www.thenewhumanitarian.org/rss/all.xml',
-    'Big Think': 'https://bigthink.com/feed/'
-  },
-  { // Technology, cloud, and security
-    'Ars Technica': 'https://feeds.arstechnica.com/arstechnica/index',
-    'The Register': 'https://www.theregister.com/headlines.atom',
-    'TechCrunch': 'https://techcrunch.com/feed/',
-    'Engadget': 'https://www.engadget.com/rss.xml',
-    'ZDNET': 'https://www.zdnet.com/news/rss.xml',
-    'TechRadar': 'https://www.techradar.com/feeds.xml',
-    "Tom's Hardware": 'https://www.tomshardware.com/feeds/all',
-    '9to5Mac': 'https://9to5mac.com/feed/',
-    'InfoQ': 'https://feed.infoq.com/',
-    'The New Stack': 'https://thenewstack.io/feed/',
-    'Data Center Knowledge': 'https://www.datacenterknowledge.com/rss.xml',
-    'AWS News Blog': 'https://aws.amazon.com/blogs/aws/feed/',
-    'Azure Blog': 'https://azure.microsoft.com/en-us/blog/feed/',
-    'Google Cloud Blog': 'https://cloudblog.withgoogle.com/rss/',
-    'CyberScoop': 'https://cyberscoop.com/feed/',
-    'Krebs on Security': 'https://krebsonsecurity.com/feed/',
-    'Dark Reading': 'https://www.darkreading.com/rss.xml',
-    'SecurityWeek': 'https://www.securityweek.com/feed/',
-    'The Hacker News': 'https://feeds.feedburner.com/TheHackersNews',
-    'The Record': 'https://therecord.media/feed',
-    'Help Net Security': 'https://www.helpnetsecurity.com/feed/'
-  },
-  { // Science
-    'ScienceDaily': 'https://www.sciencedaily.com/rss/all.xml',
-    'Phys.org': 'https://phys.org/rss-feed/',
-    'Tech Xplore': 'https://techxplore.com/rss-feed/',
-    'Medical Xpress': 'https://medicalxpress.com/rss-feed/',
-    'Science News': 'https://www.sciencenews.org/feed',
-    'Live Science': 'https://www.livescience.com/feeds/all',
-    'Space.com': 'https://www.space.com/feeds/all',
-    'NASA': 'https://www.nasa.gov/feed/',
-    'Eos': 'https://eos.org/feed',
-    'Quanta Magazine': 'https://api.quantamagazine.org/feed/',
-    'Knowable Magazine': 'https://knowablemagazine.org/rss',
-    'IEEE Spectrum': 'https://spectrum.ieee.org/feeds/feed.rss',
-    'MIT News': 'https://news.mit.edu/rss/feed'
-  }
-];
-const AGENT = { 'User-Agent': 'OpenShelf/1.1 (+https://free.sbkuehn.com)' };
+// Open Shelf API. Returns titles, sources, dates, and links only, never article text.
+//   /api/news?g=&q=     recent headlines from public feeds
+//   /api/archive?g=&q=  full archives of outlets with a public search API
+//   /api/guardian?q=    The Guardian's archive (needs GUARDIAN_API_KEY)
+//   /api/core?q=        papers in university repositories (needs CORE_API_KEY)
+//   /api/arxiv?q=       arXiv
+//   /api/sources        the list of outlets, for the page footer
+//   /api/health         a quick status check
+import { FEED_GROUPS, FEED_GROUP_NAMES, ARCHIVE_GROUPS } from './sources.js';
+
+const AGENT = { 'User-Agent': 'OpenShelf/2.0 (+https://openshelf.sbkuehn.com)' };
 const PER_FEED = 30;
 const MAX_BYTES = 150000;
+const MINUTE = 60, HOUR = 3600, DAY = 86400;
 
-// ---------- feed parsing: plain string searches, since some feeds carry full articles ----------
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// ---------- text helpers ----------
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c', ndash: '\u2013', hellip: '\u2026' };
 const decode = s => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (m, h, d, n) => {
   if (n) return NAMED[n.toLowerCase()] ?? m;
   const code = h ? parseInt(h, 16) : +d;
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 });
+const clean = s => decode(decode(String(s || '')).replace(/<[^>]*(>|$)/g, ' ')).replace(/\s+/g, ' ').trim();
+const norm = s => ' ' + (s.toLowerCase().match(/[\p{L}\d]+/gu) || []).join(' ') + ' ';
+const wordsOf = q => [...new Set(norm(q).trim().split(' ').filter(Boolean))].slice(0, 8);
+// Short words must match whole. Longer words match from a simple stem, so "rates" and "rating" find "rate".
+export function matcher(w) {
+  if (w.length <= 3) return ' ' + w + ' ';
+  const stem = w.replace(/(?:ies|ing|es|ed|s)$/, '');
+  return ' ' + (stem.length >= 4 ? stem : w.replace(/s$/, ''));
+}
+const needed = n => Math.max(Math.min(2, n), Math.ceil(n / 2));
+
+// ---------- feed parsing: plain string searches, since some feeds carry full articles ----------
 const isTag = (s, at, len) => /[\s>\/]/.test(s[at + len] || '');
 function field(item, name, max = 600) {
   const start = item.indexOf('<' + name);
@@ -122,8 +39,7 @@ function field(item, name, max = 600) {
   const from = item.indexOf('>', start) + 1;
   const to = item.indexOf('</' + name, from);
   if (!from || to < 0) return '';
-  const text = item.slice(from, Math.min(to, from + max)).replace('<![CDATA[', '').replace(']]>', '');
-  return decode(decode(text).replace(/<[^>]*(>|$)/g, ' ')).replace(/\s+/g, ' ').trim();
+  return clean(item.slice(from, Math.min(to, from + max)).replace('<![CDATA[', '').replace(']]>', ''));
 }
 function linkOf(item) {
   const plain = field(item, 'link');
@@ -135,8 +51,6 @@ function linkOf(item) {
   }
   return '';
 }
-const norm = s => ' ' + (s.toLowerCase().match(/[\p{L}\d]+/gu) || []).join(' ') + ' ';
-
 export function parseFeed(xml, source, max = PER_FEED) {
   const out = [];
   const name = xml.includes('<entry') ? 'entry' : 'item';
@@ -169,16 +83,16 @@ async function readStart(response) {
   return text;
 }
 
+// ---------- recent headlines ----------
 // Each story is cached as one line: title words, summary words, title, link, source, date.
 async function stories(g, ctx) {
-  const cache = caches.default;
-  const key = 'https://open-shelf.internal/stories-v3-' + g;
-  const hit = await cache.match(key);
+  const key = 'https://open-shelf.internal/stories-v4-' + g;
+  const hit = await caches.default.match(key);
   if (hit) return hit.text();
   const down = [];
-  const jobs = Object.entries(GROUPS[g]).flatMap(([source, urls]) => [urls].flat().map(async url => {
+  const jobs = Object.entries(FEED_GROUPS[g]).flatMap(([source, urls]) => [urls].flat().map(async url => {
     try {
-      const r = await fetch(url, { headers: AGENT, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 900, cacheEverything: true } });
+      const r = await fetch(url, { headers: AGENT, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 15 * MINUTE, cacheEverything: true } });
       const items = r.ok ? parseFeed(await readStart(r), source) : [];
       if (!items.length) down.push(source);
       return items;
@@ -188,19 +102,15 @@ async function stories(g, ctx) {
   const lines = (await Promise.all(jobs)).flat().filter(i => !seen.has(i.url) && seen.add(i.url))
     .map(i => [norm(i.title), i.about, i.title, i.url, i.source, i.date].map(v => String(v).replace(/[\t\n\r]/g, ' ')).join('\t'));
   const text = [down.join(', '), ...lines].join('\n');
+  if (down.length) console.warn(JSON.stringify({ event: 'feeds_down', group: g, down }));
   // Keep the list for 15 minutes, or only one minute if many feeds were down.
-  const ttl = lines.length && down.length < jobs.length / 3 ? 900 : 60;
-  ctx.waitUntil(cache.put(key, new Response(text, { headers: { 'Cache-Control': 'public, max-age=' + ttl } })));
+  const ttl = lines.length && down.length < jobs.length / 3 ? 15 * MINUTE : MINUTE;
+  ctx.waitUntil(caches.default.put(key, new Response(text, { headers: { 'Cache-Control': 'public, max-age=' + ttl } })));
   return text;
 }
-
-// Short words must match whole. Longer words match from their start, so "rate" finds "rates".
-const matcher = w => w.length <= 3 ? ' ' + w + ' ' : ' ' + w.replace(/s$/, '');
-const wordsOf = q => [...new Set(norm(q).trim().split(' ').filter(Boolean))].slice(0, 8);
 export function search(text, q) {
   const [down, ...lines] = text.split('\n');
   const words = wordsOf(q).map(matcher);
-  const need = Math.max(Math.min(2, words.length), Math.ceil(words.length / 2));
   const found = [];
   if (words.length) for (const line of lines) {
     const a = line.indexOf('\t'), b = line.indexOf('\t', a + 1);
@@ -211,51 +121,133 @@ export function search(text, q) {
       hits++;
       score += at < a ? 2 : 1;
     }
-    if (hits < need || score === hits) continue;
+    if (hits < needed(words.length) || score === hits) continue;
     const [title, url, source, date] = line.slice(b + 1).split('\t');
     found.push({ title, url, source, date: +date, score });
   }
   const perSource = {};
   return {
     results: found.sort((x, y) => y.score - x.score || y.date - x.date)
-      .filter(r => (perSource[r.source] = (perSource[r.source] || 0) + 1) <= 3).slice(0, 12),
-    searched: lines.length, down
+      .filter(r => (perSource[r.source] = (perSource[r.source] || 0) + 1) <= 4).slice(0, 25)
+      .map(({ score, ...r }) => r),
+    searched: lines.length, down: down ? down.split(', ') : []
   };
 }
 
+// ---------- archives and databases ----------
+async function getJson(url, { headers = {}, ttl = 6 * HOUR, timeout = 8000 } = {}) {
+  const r = await fetch(url, { headers: { ...AGENT, ...headers }, signal: AbortSignal.timeout(timeout), cf: { cacheTtlByStatus: { '200-299': ttl, '300-599': 0 }, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function archive(g, q, from) {
+  const words = wordsOf(q).map(matcher);
+  if (!words.length) return { results: [], down: [] };
+  const down = [];
+  const sets = await Promise.all(Object.entries(ARCHIVE_GROUPS[g]).map(async ([source, host]) => {
+    const params = new URLSearchParams({ search: wordsOf(q).join(' '), per_page: 6, orderby: 'relevance', _fields: 'title,link,date_gmt' });
+    if (from) params.set('after', from + 'T00:00:00');
+    try {
+      const posts = await getJson('https://' + host + '/wp-json/wp/v2/posts?' + params);
+      return posts.map(p => ({ title: clean(p.title?.rendered), url: p.link, source, date: Date.parse(p.date_gmt + 'Z') || 0 }))
+        .filter(p => p.title && /^https:\/\//.test(p.url))
+        .filter(p => { const t = norm(p.title); return words.filter(w => t.includes(w)).length >= Math.min(2, words.length); });
+    } catch { down.push(source); return []; }
+  }));
+  if (down.length) console.warn(JSON.stringify({ event: 'archives_down', group: g, down }));
+  return { results: sets.flat(), down };
+}
+async function guardian(q, from, env) {
+  if (!env.GUARDIAN_API_KEY) return { results: [], off: true };
+  const params = new URLSearchParams({ q: wordsOf(q).join(' AND '), 'page-size': 15, 'order-by': 'relevance', 'query-fields': 'headline,standfirst', 'api-key': env.GUARDIAN_API_KEY });
+  if (from) params.set('from-date', from);
+  const j = await getJson('https://content.guardianapis.com/search?' + params);
+  return { results: (j.response?.results || []).filter(r => r.type === 'article').map(r => ({ title: clean(r.webTitle), url: r.webUrl, source: 'The Guardian', date: Date.parse(r.webPublicationDate) || 0 })) };
+}
+async function core(q, from, env) {
+  if (!env.CORE_API_KEY) return { results: [], off: true };
+  const words = wordsOf(q);
+  const query = 'title:(' + words.join(' AND ') + ')' + (from ? ' AND yearPublished>=' + from.slice(0, 4) : '');
+  const j = await getJson('https://api.core.ac.uk/v3/search/works?' + new URLSearchParams({ q: query, limit: 10 }), { headers: { Authorization: 'Bearer ' + env.CORE_API_KEY }, ttl: DAY, timeout: 12000 });
+  return { results: (j.results || []).filter(r => r.title && /^https?:\/\//.test(r.downloadUrl || '')).map(r => ({ title: clean(r.title), year: r.yearPublished || '', doi: r.doi || null, url: r.downloadUrl.replace(/^http:\/\/arxiv/, 'https://arxiv'), source: clean(r.publisher) || 'CORE' })) };
+}
 // With exact=1 the words must appear together as a title. Otherwise every word must appear in the abstract.
 async function arxiv(q, exact) {
   const words = exact ? norm(q).trim().split(' ').slice(0, 30) : wordsOf(q);
-  if (!words[0]) return [];
+  if (!words[0]) return { results: [] };
   const query = exact ? 'ti:"' + words.join(' ') + '"' : words.map(w => 'abs:' + w).join(' AND ');
-  const r = await fetch('https://export.arxiv.org/api/query?' + new URLSearchParams({ search_query: query, max_results: 6, sortBy: 'relevance' }), {
-    headers: AGENT, signal: AbortSignal.timeout(10000), cf: { cacheTtl: 86400, cacheEverything: true }
+  const r = await fetch('https://export.arxiv.org/api/query?' + new URLSearchParams({ search_query: query, max_results: 10, sortBy: 'relevance' }), {
+    headers: AGENT, signal: AbortSignal.timeout(10000), cf: { cacheTtl: DAY, cacheEverything: true }
   });
   if (!r.ok) throw new Error('arXiv HTTP ' + r.status);
-  return parseFeed(await r.text(), 'arXiv', 6).map(i => ({
+  return { results: parseFeed(await r.text(), 'arXiv', 10).map(i => ({
     title: i.title, year: i.date ? new Date(i.date).getUTCFullYear() : '', url: i.url.replace(/^http:/, 'https:').replace('/abs/', '/pdf/')
-  }));
+  })) };
 }
 
-const reply = (data, status = 200, maxAge = 300) => Response.json(data, {
-  status, headers: { 'Cache-Control': status === 200 ? 'public, max-age=' + maxAge : 'no-store', 'X-Content-Type-Options': 'nosniff' }
+// ---------- routing ----------
+const reply = (data, status = 200, maxAge = 0) => Response.json(data, {
+  status, headers: { 'Cache-Control': maxAge ? 'public, max-age=' + maxAge : 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' }
 });
+// Answers to the same question are reused instead of asking every source again. Failures are never kept.
+async function remember(key, ttl, ctx, work) {
+  const id = 'https://open-shelf.internal/answer-v1/' + encodeURIComponent(key);
+  const hit = await caches.default.match(id);
+  if (hit) return reply(await hit.json(), 200, 5 * MINUTE);
+  const data = await work();
+  if (!data.off && !data.down?.length) ctx.waitUntil(caches.default.put(id, Response.json(data, { headers: { 'Cache-Control': 'public, max-age=' + ttl } })));
+  return reply(data, 200, data.off ? 0 : 5 * MINUTE);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+    const path = url.pathname;
+    if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (request.method !== 'GET') return reply({ error: 'Method not allowed' }, 405);
+    // Keep other websites from using this API as their own backend.
+    if (request.headers.get('Sec-Fetch-Site') === 'cross-site' && request.headers.get('Sec-Fetch-Mode') !== 'navigate') return reply({ error: 'Not allowed' }, 403);
+    if (env.LIMITER) {
+      const { success } = await env.LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!success) return reply({ error: 'Too many searches. Wait a minute.' }, 429);
+    }
     const q = (url.searchParams.get('q') || '').slice(0, 300);
-    if (url.pathname === '/api/news') {
-      const g = url.searchParams.get('g') || '0';
-      if (!/^\d$/.test(g) || !GROUPS[g]) return reply({ error: 'Unknown group' }, 404);
-      const data = search(await stories(g, ctx), q);
-      return reply(data, data.searched ? 200 : 503);
+    const g = url.searchParams.get('g') || '0';
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : '';
+    const words = wordsOf(q).join(' ');
+    try {
+      switch (path) {
+        case '/api/news': {
+          if (!/^\d$/.test(g) || !FEED_GROUPS[g]) return reply({ error: 'Unknown group' }, 404);
+          const data = search(await stories(g, ctx), q);
+          return reply(data, data.searched ? 200 : 503, data.searched ? 5 * MINUTE : 0);
+        }
+        case '/api/archive':
+          if (!/^\d$/.test(g) || !ARCHIVE_GROUPS[g]) return reply({ error: 'Unknown group' }, 404);
+          return await remember(['archive', g, from, words].join('|'), 6 * HOUR, ctx, () => archive(g, q, from));
+        case '/api/guardian':
+          return await remember(['guardian', from, words].join('|'), 6 * HOUR, ctx, () => guardian(q, from, env));
+        case '/api/core':
+          return await remember(['core', from, words].join('|'), DAY, ctx, () => core(q, from, env));
+        case '/api/arxiv': {
+          const exact = url.searchParams.get('exact') === '1';
+          return await remember(['arxiv', exact, exact ? norm(q).trim() : words].join('|'), DAY, ctx, () => arxiv(q, exact));
+        }
+        case '/api/sources':
+          return reply({
+            recent: FEED_GROUPS.map((group, i) => ({ name: FEED_GROUP_NAMES[i], outlets: Object.keys(group) })),
+            archives: [...ARCHIVE_GROUPS.flatMap(group => Object.keys(group)), ...(env.GUARDIAN_API_KEY ? ['The Guardian'] : [])],
+            papers: ['OpenAlex', 'Europe PMC', 'arXiv', 'Directory of Open Access Journals', 'HAL', ...(env.CORE_API_KEY ? ['CORE'] : [])]
+          }, 200, HOUR);
+        case '/api/health':
+          return reply({ ok: true, feeds: FEED_GROUPS.length, archives: ARCHIVE_GROUPS.length, guardian: !!env.GUARDIAN_API_KEY, core: !!env.CORE_API_KEY });
+        default:
+          return reply({ error: 'Not found' }, 404);
+      }
+    } catch (e) {
+      // Never log the request URL of a source: it can hold a key.
+      console.error(JSON.stringify({ event: 'source_failed', path, message: String(e.message || e).slice(0, 120) }));
+      return reply({ results: [], error: 'Source unavailable' }, 502);
     }
-    if (url.pathname === '/api/arxiv') {
-      try { return reply({ results: await arxiv(q, url.searchParams.get('exact') === '1') }, 200, 3600); }
-      catch { return reply({ results: [] }, 502); }
-    }
-    return reply({ error: 'Not found' }, 404);
   }
 };
