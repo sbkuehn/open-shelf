@@ -185,7 +185,11 @@ const PAID = {
   'scmp.com': ['South China Morning Post'], 'technologyreview.com': ['MIT Technology Review'], 'newscientist.com': ['New Scientist'],
   'scientificamerican.com': ['Scientific American'], 'reuters.com': ['Reuters'], 'fortune.com': ['Fortune'], 'forbes.com': ['Forbes'],
   'medium.com': ['Medium'], 'stratechery.com': ['Stratechery'], 'vanityfair.com': ['Vanity Fair'], 'nymag.com': ['New York Magazine'],
-  'vulture.com': ['Vulture'], 'haaretz.com': ['Haaretz'], 'spiegel.de': ['Der Spiegel'], 'lemonde.fr': ['Le Monde']
+  'vulture.com': ['Vulture'], 'haaretz.com': ['Haaretz'], 'spiegel.de': ['Der Spiegel'], 'lemonde.fr': ['Le Monde'],
+  'startribune.com': ['The Minnesota Star Tribune'], 'inquirer.com': ['The Philadelphia Inquirer'], 'dallasnews.com': ['The Dallas Morning News'],
+  'houstonchronicle.com': ['Houston Chronicle'], 'denverpost.com': ['The Denver Post'], 'mercurynews.com': ['The Mercury News'], 'ajc.com': ['The Atlanta Journal-Constitution'],
+  'theathletic.com': ['The Athletic'], 'statnews.com': ['STAT'], 'nationalgeographic.com': ['National Geographic'], 'newsweek.com': ['Newsweek'], 'fastcompany.com': ['Fast Company'],
+  'nature.com': ['Nature'], 'science.org': ['Science'], 'jamanetwork.com': ['JAMA'], 'nejm.org': ['The New England Journal of Medicine']
 };
 // Not articles.
 const OTHER = 'github.com youtube.com youtu.be twitter.com x.com reddit.com archive.is archive.ph archive.today'.split(' ');
