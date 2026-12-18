@@ -96,3 +96,7 @@ Cloudflare's free plan allows 50 outgoing requests per function call. Feeds and 
 - Paywall detection is a list of domains, not a live check, and some entries will go out of date.
 - OpenAlex limits searches without a key to a daily allowance per visitor.
 - NPR and other outlets allow feed use for personal, noncommercial purposes. Check each outlet's terms before using the project any other way.
+
+## License
+
+[MIT](LICENSE). The license covers the code in this repo. Articles and papers belong to their publishers and authors.
