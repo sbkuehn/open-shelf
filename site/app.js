@@ -112,7 +112,14 @@ function rank(items, query, sort) {
   // Some databases match on full text. Drop results whose title shares no search words, unless little else turned up.
   const strong = list.filter(x => x.hits);
   if (strong.length >= 5) list = strong;
-  if (sort === 'new') list.sort((a, b) => (b.i.time || 0) - (a.i.time || 0));
+  if (sort !== 'match') {
+    // Newest first is the default. Keep titles that match most of the words, so a new but unrelated story never leads.
+    const most = Math.max(Math.min(2, query.words.length), Math.ceil(query.words.length / 2));
+    const close = list.filter(x => x.hits >= most);
+    if (close.length >= 5) list = close;
+    const when = x => Math.min(x.i.time || 0, Date.now());
+    list.sort((a, b) => when(b) - when(a));
+  }
   return list.map(x => x.i);
 }
 
