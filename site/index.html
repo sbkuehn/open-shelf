@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.openalex.org https://hn.algolia.com; base-uri 'none'; form-action 'none'">
+<title>Open Shelf: find the free version</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--ink:#14162b;--soft:#5a5f7a;--line:#d9dcea;--blue:#2500ff;--on:#fff;--ok:#0b6b45}
+@media(prefers-color-scheme:dark){:root{--bg:#10121f;--card:#191c2e;--ink:#eceefb;--soft:#a3a8c6;--line:#30344f;--blue:#a99cff;--on:#10121f;--ok:#62d3a2}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:0 auto;padding:3rem 16px 4rem}
+h1{font-size:2.1rem;line-height:1.1;letter-spacing:-.03em;margin:0 0 .5rem}
+h2{font-size:1.1rem;margin:2rem 0 .75rem}
+p{margin:0 0 1rem}
+.soft{color:var(--soft);font-size:.92rem}
+label{display:block;font-weight:600;margin-bottom:.35rem}
+textarea{width:100%;display:block;resize:vertical;font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:8px;padding:.75rem}
+button{font:inherit;font-weight:600;color:var(--on);background:var(--blue);border:0;border-radius:8px;padding:.75rem 1.25rem;margin-top:.75rem;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+a{color:var(--blue)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem;overflow-wrap:anywhere}
+.card p{margin:.25rem 0 0}
+.title{font-weight:600}
+.free{color:var(--ok);font-weight:600}
+ul{margin:0;padding-left:1.2rem}
+li{margin:.45rem 0}
+#out{margin-top:1rem}
+footer{margin-top:2.5rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Open Shelf</h1>
+<p>Find free articles and papers. Ask in plain words, or paste a link, DOI, or title.</p>
+
+<form id="form">
+  <label for="q">What do you want to read?</label>
+  <textarea id="q" rows="2" maxlength="400" required placeholder="recent articles on the cost of running AI"></textarea>
+  <button id="go">Search</button>
+</form>
+
+<div id="out" aria-live="polite"></div>
+<footer class="soft">News headlines come from NPR, BBC News, The Guardian, PBS News, and Ars Technica. More articles come from links shared on Hacker News, a tech news community. Papers come from OpenAlex.</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const out = $('out');
+// Earlier versions saved an email here. Nothing is saved now.
+try { localStorage.removeItem('email'); } catch {}
+
+// ---------- small DOM helpers (text only, never innerHTML) ----------
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function link(text, href) {
+  const a = el('a', text);
+  if (/^https?:\/\//i.test(href)) a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+function list(heading, items) {
+  out.append(el('h2', heading));
+  const ul = el('ul');
+  for (const [text, href, note] of items) {
+    const li = el('li');
+    li.append(link(text, href));
+    if (note) li.append(' ', el('span', note, 'soft'));
+    ul.append(li);
+  }
+  out.append(ul);
+}
+// Titles sometimes carry HTML tags or entities, so reduce them to plain text.
+const plain = t => new DOMParser().parseFromString(t || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+
+// ---------- work out what was pasted ----------
+function findDoi(s) {
+  let t = s;
+  try { t = decodeURIComponent(s); } catch {}
+  const m = t.match(/10\.\d{4,9}\/[^\s"<>?#&]+/);
+  if (m) {
+    let d = m[0].replace(/\/(full|pdf|epdf|abstract|meta|html)$/i, '').replace(/\.pdf$/i, '').replace(/[.,;:]+$/, '');
+    // Drop a trailing ")" only when the DOI has no matching "(".
+    while (d.endsWith(')') && d.split(')').length > d.split('(').length) d = d.slice(0, -1);
+    return d;
+  }
+  const nature = t.match(/nature\.com\/articles\/([a-z0-9-]+)/i);
+  if (nature && !/^d41586/i.test(nature[1])) return '10.1038/' + nature[1];
+  const arxiv = t.match(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/i);
+  if (arxiv) return '10.48550/arXiv.' + arxiv[1];
+  return null;
+}
+function asUrl(s) {
+  if (/\s/.test(s)) return null;
+  try { return new URL(/^https?:\/\//i.test(s) ? s : /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/|$)/i.test(s) ? 'https://' + s : 'x'); }
+  catch { return null; }
+}
+// Turn the wordiest part of a URL path into search words.
+function slugWords(url) {
+  let path = url.pathname;
+  try { path = decodeURIComponent(path); } catch {}
+  const best = path.split('/')
+    .map(p => p.replace(/\.\w{2,5}$/, '').split(/[-_+]+/).filter(w => /^[\p{L}\d]+$/u.test(w) && !/^(?=.*\d)([a-z\d]{6,}|(?=.*[a-f])[a-f\d]{4,})$/i.test(w)))
+    .sort((a, b) => b.length - a.length)[0] || [];
+  return best.length >= 3 ? best.slice(0, 12).join(' ') : '';
+}
+
+// ---------- turn a sentence into search words ----------
+const FILLER = new Set(('a an the and or of to in on for with about by from at as is are was were be been being do does did can could should would will may might ' +
+  'how what why when where which who whom whose that these those this it its i im me my we our us you your they their he she ' +
+  'find show give get search look looking need want help tell explain please let know learn read reading write written ' +
+  'paper papers article articles news story stories research study studies coverage report reports post posts blog blogs ' +
+  'something anything some any best good free there has have had into than then also way ways thing things really just more most').split(' '));
+function parsePrompt(raw) {
+  let s = raw.toLowerCase().replace(/[\u2018\u2019']/g, '');
+  const now = new Date().getFullYear();
+  let from = null;
+  s = s.replace(/\b(since|after|from)\s+((?:19|20)\d\d)\b/, (_, w, y) => { from = +y + (w === 'after' ? 1 : 0); return ' '; });
+  s = s.replace(/\b(recent|recently|latest|newest|this year)\b/g, () => { from = from || now - 1; return ' '; });
+  const words = s.match(/[\p{L}\d]+[+#]*/gu) || [];
+  const kept = words.filter(w => !FILLER.has(w));
+  return {
+    words: [...new Set(kept.length ? kept : words)].slice(0, 8).join(' '),
+    from,
+    papersFirst: /\b(papers?|stud(y|ies)|research|journals?)\b/i.test(raw) && !/\b(articles?|news|stor(y|ies))\b/i.test(raw)
+  };
+}
+const isPrompt = s => /\?\s*$/.test(s) ||
+  /^(find|show|give|get|search|look|i|im|i'm|what|how|why|when|where|who|which|are|is|do|does|can|should|please|tell|explain|recent|latest|papers?|articles?|news|stories|research)\b/i.test(s);
+
+// ---------- lookups ----------
+async function getJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(r.status === 429 ? 'limit' : 'HTTP ' + r.status);
+  return r.json();
+}
+const FIELDS = 'doi,display_name,publication_year,best_oa_location,primary_location';
+const openAlex = (path, params) => getJson('https://api.openalex.org/works' + path + '?' + new URLSearchParams({ select: FIELDS, ...params }));
+
+async function freePapers(words, from) {
+  const filter = 'is_oa:true,is_retracted:false,type:article|preprint|review|conference-paper|book-chapter' + (from ? ',from_publication_date:' + from + '-01-01' : '');
+  return (await openAlex('', { search: words, filter, per_page: 8 }))?.results || [];
+}
+const norm = t => plain(t).toLowerCase().match(/[\p{L}\d]+/gu)?.join(' ') || '';
+async function exactTitle(title) {
+  const t = norm(title);
+  const found = (await openAlex('', { filter: 'title.search:' + t, per_page: 5 }))?.results || [];
+  return found.find(w => norm(w.display_name) === t) || null;
+}
+
+// Outlets that usually ask for a subscription, with the length of a typical library pass where one is common.
+const PAID = {
+  'nytimes.com': ['The New York Times', '24 to 72 hours'], 'wsj.com': ['The Wall Street Journal', '3 days'], 'washingtonpost.com': ['The Washington Post', '7 days'],
+  'bloomberg.com': ['Bloomberg'], 'ft.com': ['Financial Times'], 'economist.com': ['The Economist'], 'newyorker.com': ['The New Yorker'],
+  'theatlantic.com': ['The Atlantic'], 'wired.com': ['Wired'], 'businessinsider.com': ['Business Insider'], 'telegraph.co.uk': ['The Telegraph'],
+  'thetimes.com': ['The Times'], 'thetimes.co.uk': ['The Times'], 'latimes.com': ['Los Angeles Times'], 'bostonglobe.com': ['The Boston Globe'],
+  'chicagotribune.com': ['Chicago Tribune'], 'sfchronicle.com': ['San Francisco Chronicle'], 'seattletimes.com': ['The Seattle Times'],
+  'theinformation.com': ['The Information'], 'hbr.org': ['Harvard Business Review'], 'foreignpolicy.com': ['Foreign Policy'],
+  'foreignaffairs.com': ['Foreign Affairs'], 'barrons.com': ["Barron's"], 'seekingalpha.com': ['Seeking Alpha'], 'nikkei.com': ['Nikkei'],
+  'scmp.com': ['South China Morning Post'], 'technologyreview.com': ['MIT Technology Review'], 'newscientist.com': ['New Scientist'],
+  'scientificamerican.com': ['Scientific American'], 'reuters.com': ['Reuters'], 'fortune.com': ['Fortune'], 'forbes.com': ['Forbes'],
+  'medium.com': ['Medium'], 'stratechery.com': ['Stratechery'], 'vanityfair.com': ['Vanity Fair'], 'nymag.com': ['New York Magazine'],
+  'vulture.com': ['Vulture'], 'haaretz.com': ['Haaretz'], 'spiegel.de': ['Der Spiegel'], 'lemonde.fr': ['Le Monde']
+};
+// Not articles.
+const OTHER = 'github.com youtube.com youtu.be twitter.com x.com reddit.com archive.is archive.ph archive.today'.split(' ');
+const within = (host, d) => host === d || host.endsWith('.' + d);
+const paidOutlet = host => PAID[Object.keys(PAID).find(d => within(host, d))];
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+async function sharedLinks(words, from) {
+  const base = { tags: 'story', hitsPerPage: 40, restrictSearchableAttributes: 'title' };
+  if (from) base.numericFilters = 'created_at_i>' + Date.UTC(from, 0, 1) / 1000;
+  const ask = async extra => (await getJson('https://hn.algolia.com/api/v1/search?' + new URLSearchParams({ query: words, ...base, ...extra })))?.hits || [];
+  const seen = new Set();
+  const usable = hits => hits.filter(h => {
+    const host = hostOf(h.url), key = (h.url || '').split(/[?#]/)[0];
+    if (!host || seen.has(key) || /^(show|ask|tell|launch) hn\b/i.test(h.title) || paidOutlet(host) || OTHER.some(d => within(host, d))) return false;
+    seen.add(key);
+    return true;
+  });
+  let hits = usable(await ask({}));
+  // Long prompts rarely match word for word, so loosen the match and keep titles that share at least two words.
+  if (hits.length < 4) {
+    const want = words.split(' ');
+    const need = Math.min(2, want.length);
+    hits = hits.concat(usable(await ask({ optionalWords: words })).filter(h => {
+      const t = ' ' + norm(h.title) + ' ';
+      return want.filter(w => t.includes(' ' + w)).length >= need;
+    }));
+  }
+  return hits.slice(0, 8).map(h => ({ title: h.title, url: h.url, source: hostOf(h.url), date: h.created_at }));
+}
+async function freeArticles(words, from) {
+  const [news, shared] = await Promise.allSettled([
+    getJson('/api/news?' + new URLSearchParams({ q: words })).then(j => j?.results || []),
+    sharedLinks(words, from)
+  ]);
+  if (news.status === 'rejected' && shared.status === 'rejected') throw shared.reason;
+  const all = [...(news.value || []), ...(shared.value || [])];
+  return all.filter((a, n) => all.findIndex(b => b.url === a.url) === n).slice(0, 12);
+}
+
+// ---------- results ----------
+function paperCard(w, doi) {
+  const c = el('div', '', 'card');
+  const best = w?.best_oa_location;
+  c.append(el('div', plain(w?.display_name) || doi, 'title'));
+  const meta = [plain((best || w?.primary_location)?.source?.display_name), w?.publication_year].filter(Boolean).join(', ');
+  if (meta) c.append(el('p', meta, 'soft'));
+  const p = el('p');
+  const href = best?.pdf_url || best?.landing_page_url;
+  if (href) {
+    const version = { acceptedVersion: 'accepted manuscript', submittedVersion: 'preprint' }[best.version];
+    const isPdf = best.pdf_url && !/^https?:\/\/(dx\.)?doi\.org\//i.test(best.pdf_url);
+    p.append(el('span', 'Free copy: ', 'free'), link(isPdf ? 'open the PDF' : 'open the page', href));
+    if (version) p.append(' (' + version + ')');
+  } else {
+    p.append('No free copy on record. ');
+    const page = w?.doi || (doi && 'https://doi.org/' + encodeURI(doi));
+    if (page) p.append(link('Publisher page', page));
+  }
+  c.append(p);
+  out.append(c);
+}
+function articleCard(h) {
+  const c = el('div', '', 'card');
+  const t = el('div', '', 'title');
+  t.append(link(plain(h.title), h.url));
+  const when = h.date ? new Date(h.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+  c.append(t, el('p', [h.source, when].filter(Boolean).join(', '), 'soft'));
+  out.append(c);
+}
+// For a pasted link to a subscription outlet: ways to read that exact article.
+function readThisArticle(url, [name, pass], words) {
+  const google = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
+  out.append(el('h2', 'Read this article'));
+  const c = el('div', '', 'card');
+  const ul = el('ul');
+  const item = (...parts) => { const li = el('li'); li.append(...parts); ul.append(li); };
+  c.append(el('div', name + ' usually needs a subscription', 'title'));
+  item('With a library card: ', link('find a library near you that offers ' + name, google('public library card free digital access "' + name + '" near me')),
+    pass ? '. Passes often last ' + pass + ' and can be renewed.' : '. Availability varies by library.');
+  if (words) item('Republished elsewhere: ', link('look for this story on Yahoo or MSN', google(words + ' (site:yahoo.com OR site:msn.com)')), ', which carry some partner stories for free.');
+  item('From a subscriber: some outlets let subscribers send a gift link that opens the full article.');
+  item('Have access already? ', link('Open the original', url.href));
+  c.append(ul);
+  out.append(c);
+}
+function section(heading, result, card, none) {
+  out.append(el('h2', heading));
+  if (result.status === 'rejected') {
+    out.append(el('p', result.reason?.message === 'limit'
+      ? 'You have used the free searches for today. The limit resets at midnight UTC.'
+      : 'The search did not respond. Try again in a minute.'));
+  } else if (!result.value.length) out.append(el('p', none));
+  else result.value.forEach(x => card(x));
+}
+function moreLinks(q, papers) {
+  const e = encodeURIComponent(q);
+  list('Keep looking', [
+    ['AP News', 'https://apnews.com/search?q=' + e],
+    ['NPR', 'https://www.npr.org/search/?query=' + e],
+    ['BBC', 'https://www.bbc.co.uk/search?q=' + e],
+    ['Google News', 'https://news.google.com/search?q=' + e, 'includes some paywalled outlets'],
+    ...(papers ? [['Google Scholar', 'https://scholar.google.com/scholar?q=' + e, 'check "All versions" under a result']] : []),
+    ['PressReader', 'https://www.pressreader.com/search?query=' + e, 'newspapers, free with many library cards']
+  ]);
+}
+
+// ---------- main flow ----------
+const NO_ARTICLES = 'No free articles matched. Try fewer or simpler words, or use the links below.';
+const NO_PAPERS = 'No free papers matched. Try fewer or simpler words.';
+async function run(raw) {
+  const doi = findDoi(raw);
+  if (doi) {
+    out.append(el('h2', 'Paper'));
+    const arxiv = doi.match(/^10\.48550\/arxiv\.(.+)/i);
+    try {
+      paperCard(arxiv
+        ? { display_name: 'arXiv ' + arxiv[1], best_oa_location: { pdf_url: 'https://arxiv.org/pdf/' + arxiv[1] } }
+        : await openAlex('/doi:' + encodeURIComponent(doi), {}), doi);
+    } catch { out.append(el('p', 'The lookup did not respond. Try again in a minute.')); }
+    return;
+  }
+  const url = asUrl(raw);
+  const slug = url && slugWords(url);
+  const paid = url && paidOutlet(hostOf(url.href));
+  if (paid) readThisArticle(url, paid, slug);
+  if (url && !slug) {
+    out.append(el('h2', 'That link has no readable title'), el('p', 'Paste the headline to find free coverage of the same story.'));
+    return;
+  }
+  const { words, from, papersFirst } = parsePrompt(slug || raw);
+  if (!words) { out.append(el('p', 'Add a few words to search for.')); return; }
+  out.append(el('p', 'Searching for: ' + words + (from ? ', ' + from + ' or newer' : ''), 'soft'));
+
+  const checkTitle = !url && !isPrompt(raw) && raw.split(/\s+/).length >= 3;
+  const [articles, papers, exact] = await Promise.allSettled([
+    freeArticles(words, from),
+    url ? [] : freePapers(words, from),
+    checkTitle ? exactTitle(raw) : null
+  ]);
+  const match = exact.value;
+  if (match) {
+    out.append(el('h2', 'Exact title match'));
+    paperCard(match);
+    if (papers.value) papers.value = papers.value.filter(w => w.doi !== match.doi);
+  }
+  const showArticles = () => match || section(url ? 'Free coverage of the same topic' : 'Articles', articles, articleCard, NO_ARTICLES);
+  const showPapers = () => url || section('Papers', papers, paperCard, NO_PAPERS);
+  if (papersFirst) { showPapers(); showArticles(); } else { showArticles(); showPapers(); }
+  moreLinks(words, !url);
+}
+
+$('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const raw = $('q').value.trim();
+  if (!raw || $('go').disabled) return;
+  out.replaceChildren();
+  $('go').disabled = true;
+  $('go').textContent = 'Searching...';
+  try { await run(raw); }
+  finally { $('go').disabled = false; $('go').textContent = 'Search'; }
+});
+// Enter searches, Shift+Enter adds a line.
+$('q').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('form').requestSubmit(); }
+});
+</script>
+</body>
+</html>
