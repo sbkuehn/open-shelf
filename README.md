@@ -18,7 +18,7 @@ Phrases like "recent" or "since 2023" limit results by date. Open Shelf does not
 
 ## Where results come from
 
-- **News:** public headline feeds from 85 outlets that do not usually charge readers, covering world, US, investigative, health, climate, technology, cloud, security, and science news. The full list is in `GROUPS` in `site/_worker.js` and in the page footer.
+- **News:** public headline feeds from 85 outlets that do not usually charge readers, covering world, US, investigative, health, climate, technology, cloud, security, and science news. The full list is in `GROUPS` in `worker.js` and in the page footer.
 - **More articles:** links shared on Hacker News, through the Algolia search API
 - **Papers:** OpenAlex, Europe PMC, arXiv, and the Directory of Open Access Journals
 
@@ -35,28 +35,29 @@ Cloudflare's free plan allows 50 outgoing requests per function call. The feeds 
 | File | Purpose |
 |---|---|
 | `site/index.html` | The whole page: markup, styles, and search logic |
-| `site/_worker.js` | The news search at `/api/news` and the arXiv search at `/api/arxiv` |
-| `site/_routes.json` | Sends only `/api/*` to the function, so page loads stay static |
-| `wrangler.toml` | Cloudflare Pages settings |
+| `worker.js` | The news search at `/api/news` and the arXiv search at `/api/arxiv` |
+| `wrangler.toml` | Cloudflare Workers settings |
 
 ## Run locally
 
 ```bash
-npx wrangler pages dev
+npx wrangler dev
 ```
 
-## Deploy to Cloudflare Pages
+## Deploy
+
+The site runs on Cloudflare Workers. Pushing to `main` publishes the site, and other branches get a preview. To publish by hand:
 
 ```bash
 npx wrangler login
-npx wrangler pages deploy --branch main
+npx wrangler deploy
 ```
 
-Deploying with `--branch preview` creates a preview link and leaves the live site alone. If you fork the project, change `name` in `wrangler.toml` and the site address in the `User-Agent` line of `site/_worker.js`.
+If you fork the project, change `name` in `wrangler.toml` and the site address in the `User-Agent` line of `worker.js`.
 
 ## Common changes
 
-- **Add or remove a news source:** edit `GROUPS` in `site/_worker.js`, then update the footer in `site/index.html`. Keep each group under 35 feeds. If you add a group, raise `NEWS_GROUPS` in `site/index.html`.
+- **Add or remove a news source:** edit `GROUPS` in `worker.js`, then update the footer in `site/index.html`. Keep each group under 35 feeds. If you add a group, raise `NEWS_GROUPS` in `site/index.html`.
 - **Mark an outlet as subscription only:** add the domain to `PAID` in `site/index.html`.
 
 ## Good to know
