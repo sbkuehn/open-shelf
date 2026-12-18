@@ -61,7 +61,7 @@ The site works without keys. Adding two free ones turns on more sources:
 | `GUARDIAN_API_KEY` | [Guardian Open Platform](https://open-platform.theguardian.com/access/) |
 | `CORE_API_KEY` | [CORE API](https://core.ac.uk/services/api) |
 
-In Cloudflare, open the Worker, then **Settings > Variables and Secrets**, and add each one as type **Secret**. For local work, put them in a `.dev.vars` file, which git ignores. Never commit a key.
+In Cloudflare, open the Worker, then **Settings > Variables and Secrets**, and add each one as type **Secret**. Do not use type **Text**: the next deploy erases Text variables that are not in `wrangler.toml`, and that file is public. For local work, put them in a `.dev.vars` file, which git ignores. Never commit a key.
 
 ## Run and test locally
 
