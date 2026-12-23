@@ -8,7 +8,7 @@
 //   /api/health         a quick status check
 import { FEED_GROUPS, FEED_GROUP_NAMES, ARCHIVE_GROUPS } from './sources.js';
 
-const AGENT = { 'User-Agent': 'OpenShelf/2.0 (+https://openshelf.sbkuehn.com)' };
+const AGENT = { 'User-Agent': 'OpenShelf/2.0 (+https://openshelf.wrongroadsworthtaking.com)' };
 const PER_FEED = 30;
 const MAX_BYTES = 150000;
 const MINUTE = 60, HOUR = 3600, DAY = 86400;

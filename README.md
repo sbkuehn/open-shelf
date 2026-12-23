@@ -1,6 +1,6 @@
 # Open Shelf
 
-A small site that finds free, legal versions of articles and research papers. Live at [openshelf.sbkuehn.com](https://openshelf.sbkuehn.com).
+A small site that finds free, legal versions of articles and research papers. Live at [openshelf.wrongroadsworthtaking.com](https://openshelf.wrongroadsworthtaking.com). The old address, openshelf.sbkuehn.com, redirects there.
 
 **Author:** Shannon Eldridge-Kuehn
 **Date:** December 18, 2026
