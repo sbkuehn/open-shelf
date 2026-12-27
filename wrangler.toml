@@ -2,6 +2,19 @@ name = "openshelf"
 main = "worker.js"
 compatibility_date = "2026-10-15"
 
+# Serve only on the custom domains below: no workers.dev address, no public preview links.
+workers_dev = false
+preview_urls = false
+
+# Open Shelf lives on Shannon's site domain. The old sbkuehn.com address stays
+# attached so its DNS record survives; a redirect rule on that zone sends
+# visitors to the new address with their path and search intact. Keep routes above
+# the [tables] below, or TOML files them under the last table.
+routes = [
+  { pattern = "openshelf.wrongroadsworthtaking.com", custom_domain = true },
+  { pattern = "openshelf.sbkuehn.com", custom_domain = true },
+]
+
 # Tests run before every deploy. A failing test stops the deploy.
 [build]
 command = "node --test"
@@ -19,13 +32,13 @@ name = "LIMITER"
 namespace_id = "1001"
 simple = { limit = 300, period = 60 }
 
-# Open Shelf lives on Shannon's site domain. The old sbkuehn.com address stays
-# attached so its DNS record survives; a redirect rule on that zone sends
-# visitors to the new address with their path and search intact.
-routes = [
-  { pattern = "openshelf.wrongroadsworthtaking.com", custom_domain = true },
-  { pattern = "openshelf.sbkuehn.com", custom_domain = true },
-]
-
 [observability]
 enabled = true
+
+# Branch builds run `wrangler preview`, which needs its own settings. Previews get a
+# separate rate limit counter so testing never eats into readers' allowance, and with
+# preview_urls off above they get no public address.
+[[previews.ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+simple = { limit = 300, period = 60 }

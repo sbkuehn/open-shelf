@@ -72,7 +72,7 @@ npx wrangler dev
 
 ## Deploy
 
-Pushing to `main` runs the tests and publishes the site. A failing test stops the deploy. Other branches get a preview. To publish by hand:
+Pushing to `main` runs the tests and publishes the site. A failing test stops the deploy. Other branches run the tests and upload a version without a public preview address. To publish by hand:
 
 ```bash
 npx wrangler login
