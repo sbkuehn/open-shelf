@@ -2,6 +2,10 @@ name = "openshelf"
 main = "worker.js"
 compatibility_date = "2026-10-15"
 
+# Serve only on the custom domains below: no workers.dev address, no public preview links.
+workers_dev = false
+preview_urls = false
+
 # Tests run before every deploy. A failing test stops the deploy.
 [build]
 command = "node --test"
